@@ -1,12 +1,55 @@
 // One business as the page uses it: the loaded record plus every action on it (start, stop, say yes, change a limit).
 // The buttons, the right-click menus and the command palette all call these, so each action is defined once.
-import {useCallback, useEffect, useState} from 'react';
+import {useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore} from 'react';
 import {call, money, nJobs, SPEND_LABEL} from './client.js';
 
+export function createBusinessResource(fetchBusiness) {
+  let state = {status: 'loading', data: null, error: ''};
+  let request = 0;
+  const listeners = new Set();
+  const publish = (next) => {
+    state = next;
+    listeners.forEach((listener) => listener());
+  };
+  return {
+    getSnapshot: () => state,
+    subscribe: (listener) => { listeners.add(listener); return () => listeners.delete(listener); },
+    load: async () => {
+      const current = ++request;
+      publish({status: 'loading', data: state.data, error: ''});
+      let data;
+      try {
+        data = await fetchBusiness();
+      } catch (error) {
+        if (current !== request) return null;
+        const message = error instanceof Error ? error.message : 'Something went wrong. Please try again.';
+        publish(state.data === null
+          ? {status: 'error', data: null, error: message}
+          : {status: 'success', data: state.data, error: message});
+        return state;
+      }
+      if (current !== request) return null;
+      publish({status: 'success', data, error: ''});
+      return state;
+    },
+    cancel: () => { request += 1; },
+  };
+}
+
 export function useBusiness(id, {say, onChange}) {
-  const [d, setD] = useState(null), [busy, setBusy] = useState(false);
-  const load = useCallback(() => call('/api/businesses/' + id).then(setD).catch((x) => say(x.message)), [id]);
-  useEffect(() => { setD(null); load(); }, [load]);
+  const [busy, setBusy] = useState(false);
+  const resource = useMemo(() => createBusinessResource(() => call('/api/businesses/' + id)), [id]);
+  const {data: d, status: loadStatus, error: loadError} = useSyncExternalStore(resource.subscribe, resource.getSnapshot, resource.getSnapshot);
+  const sayRef = useRef(say);
+  sayRef.current = say;
+  const load = useCallback(async () => {
+    const result = await resource.load();
+    if (result?.data && result.error) sayRef.current(result.error);
+  }, [resource]);
+  useEffect(() => {
+    load();
+    return () => resource.cancel();
+  }, [load, resource]);
   const refresh = async () => { await load(); onChange(); };
 
   // Several calls in a row, one message at the end.
@@ -27,7 +70,7 @@ export function useBusiness(id, {say, onChange}) {
 
   const base = '/api/businesses/' + id;
   return {
-    d, busy, load, run, act,
+    d, busy, load, loadStatus, loadError, run, act,
     start: () => act(base + '/start', 'POST', {}, 'Started'),
     stop: () => act(base + '/stop', 'POST', {}, 'Stopped. Nothing else will happen.'),
     approve: (w) => act('/api/work/' + w.id + '/approve', 'POST', {hash: w.hash}, 'You said yes'),

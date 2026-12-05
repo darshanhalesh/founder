@@ -450,7 +450,7 @@ function Business({id, onChange, onDeleted, businesses, go}) {
   const [drawer, setDrawer] = useState(''), [palette, setPalette] = useState(false);
   const [text, setText] = useState(''), [adding, setAdding] = useState(false), [doc, setDoc] = useState(null), inputRef = useRef(null), toast = useToast();
   const say = (body) => toast({body, autoHideDuration: 4000});
-  const {d, busy, load, run, act, start, stop, approve, yesAll: yesAllOf, setCap} = useBusiness(id, {say, onChange});
+  const {d, busy, load, loadStatus, loadError, run, act, start, stop, approve, yesAll: yesAllOf, setCap} = useBusiness(id, {say, onChange});
   // The chat on the right is chat.flisk.si/embed. It takes the business as context, and a question to put in its box.
   const chatRef = useRef(null);
   const toChat = (msg) => chatRef.current?.contentWindow?.postMessage(msg, CHAT_ORIGIN);
@@ -472,6 +472,18 @@ function Business({id, onChange, onDeleted, businesses, go}) {
     {keys: 'mod+k', allowInInputs: true, onPress: () => setPalette((x) => !x)},
     {keys: '/', onPress: () => inputRef.current?.focus?.()},
   ]);
+  if (!d && loadStatus === 'error') return (
+    <div className="page narrow" role="alert">
+      <VStack gap={3}>
+        <Heading level={1}>We could not load this business</Heading>
+        <Text color="secondary">{loadError}</Text>
+        <HStack gap={2}>
+          <Button label="Try again" size="sm" variant="primary" onClick={load} />
+          <Button label="Back to my businesses" size="sm" variant="ghost" href="/app" />
+        </HStack>
+      </VStack>
+    </div>
+  );
   if (!d) return <div className="page"><Text color="secondary">Loading…</Text></div>;
   const b = d.business, working = b.status === 'active' && d.work.some((w) => w.status === 'approved' || w.status === 'running');
   // Started but nothing queued: it is on and waiting for the next yes, not working.

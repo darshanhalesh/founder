@@ -6,12 +6,26 @@ export const ERR = {
   north_star_missing: 'First fill in “How we measure success”.', over_cap: 'This costs more than your monthly limit. Raise the limit, or say no to it.',
   approval_mismatch: 'This job changed. Please look at it again.', business_stopped: 'Everything is stopped. Press Start first.', not_started: 'Press Start first.',
   confirm_name: 'Type the name exactly as shown.', cap_invalid: 'A limit can be from $0 to $10,000.', work_invalid: 'Write what the job is, and a cost from $0 to $1,000.', idea_short: 'Please write a few more words.',
+  not_found: 'This business could not be found.', server_error: 'Something went wrong on our end. Please try again.',
+  json_only: 'This request could not be processed. Please refresh the page and try again.', bad_origin: 'This request could not be verified. Please refresh the page and try again.',
+  sign_in: 'Please sign in again to continue.', empty: 'Please enter a message before sending it.',
+  no_test: 'There is no active test to update yet.', page_not_online: 'Your web page is not online yet.',
+  variant_empty: 'Add at least one change before saving the test.',
+  network_error: "We couldn't connect to Founder. Check your internet connection and try again.",
 };
 export async function call(path, method = 'GET', body) {
-  const r = await fetch(path, {method, headers: body ? {'content-type': 'application/json'} : {}, body: body ? JSON.stringify(body) : undefined});
+  let r;
+  try {
+    r = await fetch(path, {method, headers: body ? {'content-type': 'application/json'} : {}, body: body ? JSON.stringify(body) : undefined});
+  } catch {
+    throw new Error(ERR.network_error);
+  }
   const j = await r.json().catch(() => ({}));
-  if (r.status === 401) { location.href = '/auth/start'; throw new Error('Please sign in.'); }
-  if (!r.ok) throw new Error(ERR[j.error] || j.error || 'Something went wrong. Please try again.');
+  if (r.status === 401) {
+    if (typeof location !== 'undefined') location.href = '/auth/start';
+    throw new Error(ERR.sign_in);
+  }
+  if (!r.ok) throw new Error(ERR[j.error] || 'Something went wrong. Please try again.');
   return j;
 }
 export const nJobs = (n) => n + (n === 1 ? ' job' : ' jobs');
